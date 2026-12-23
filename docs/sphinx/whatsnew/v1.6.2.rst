@@ -4,10 +4,16 @@ v1.6.2 (??)
 ===========
 
 
+Bug fixes
+---------
+* Return zero irradiance instead of NaN when both DNI and DHI are zero and
+  GHI is either zero or not supplied. (:issue:`37`)
+
 Maintenance
 -----------
 
 
 Contributors
 ------------
+* Danyil Dorofieiev (:ghuser:`hailrakedofa`)
 

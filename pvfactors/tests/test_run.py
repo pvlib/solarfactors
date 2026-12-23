@@ -3,6 +3,8 @@ from pvfactors.report import ExampleReportBuilder
 from pvfactors.viewfactors.aoimethods import faoi_fn_from_pvlib_sandia
 import numpy as np
 import mock
+import pandas as pd
+import pytest
 
 
 def test_run_timeseries_engine(fn_report_example, params_serial,
@@ -76,6 +78,35 @@ def test_run_timeseries_engine_fast_mode(fn_report_example, params_serial,
                                    11.304105184587364)
     np.testing.assert_almost_equal(report['qinc_back'][-8],
                                    8.743201975668212)
+
+
+@pytest.mark.parametrize('fast_mode_pvrow_index', [None, 1])
+@pytest.mark.parametrize('provide_ghi', [False, True])
+def test_zero_irradiance(params_serial, fast_mode_pvrow_index, provide_ghi):
+    # Dark timesteps must yield zero both in daylight and at night, but a
+    # missing measurement is not darkness. Lit neighbors must stay unchanged.
+    times = pd.date_range('2025-06-21 10:00', periods=6, freq='h')
+    dni = np.array([700., 0., 0., np.nan, 0., 700.])
+    dhi = np.array([100., 0., 0., 50., 0., 100.])
+    zenith = np.array([30., 30., 110., 30., 30., 30.])
+    ghi = np.array([715., 0., 0., 50., np.nan, 715.]) if provide_ghi else None
+
+    def back_irradiance(pvarray):
+        return pvarray.ts_pvrows[1].back.get_param_weighted('qinc')
+
+    result = run_timeseries_engine(
+        back_irradiance, params_serial, times, dni, dhi, zenith,
+        np.full(6, 85.), np.full(6, 20.), np.full(6, 90.), 0.25,
+        fast_mode_pvrow_index=fast_mode_pvrow_index, ghi=ghi)
+
+    np.testing.assert_array_equal(result[1:3], [0., 0.])
+    assert np.isnan(result[3])
+    if provide_ghi:
+        assert np.isnan(result[4])  # Missing GHI is not a zero reading.
+    else:
+        assert result[4] == 0.
+    assert result[0] > 0.
+    np.testing.assert_allclose(result[0], result[-1])
 
 
 def test_params_irradiance_model():

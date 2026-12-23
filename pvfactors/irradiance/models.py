@@ -526,7 +526,7 @@ class HybridPerezOrdered(BaseModel):
             aoi_front_pvrow, aoi_back_pvrow = \
             self._calculate_luminance_poa_components(
                 timestamps, DNI, DHI, solar_zenith, solar_azimuth,
-                surface_tilt, surface_azimuth)
+                surface_tilt, surface_azimuth, ghi=ghi)
 
         # calculate faoi modifiers
         self._calculate_faoi_modifiers(aoi_front_pvrow, aoi_back_pvrow,
@@ -949,7 +949,7 @@ class HybridPerezOrdered(BaseModel):
     @staticmethod
     def _calculate_luminance_poa_components(
             timestamps, DNI, DHI, solar_zenith, solar_azimuth, surface_tilt,
-            surface_azimuth):
+            surface_azimuth, ghi=None):
         """Calculate Perez-like luminance and plane-of-array irradiance values.
 
         Parameters
@@ -968,6 +968,8 @@ class HybridPerezOrdered(BaseModel):
             Surface tilt angles, from 0 to 180 [deg]
         surface_azimuth : array-like
             Surface azimuth angles [deg]
+        ghi : array-like, optional
+            Global horizontal irradiance [W/m2], if supplied.
 
         Returns
         -------
@@ -994,6 +996,14 @@ class HybridPerezOrdered(BaseModel):
         df_inputs = perez_diffuse_luminance(
             timestamps, surface_tilt, surface_azimuth, solar_zenith,
             solar_azimuth, DNI, DHI)
+
+        # Perez sky clearness is undefined for zero DNI and DHI. There is
+        # no incident light in that case unless a supplied GHI disagrees.
+        dark = (df_inputs.dni == 0) & (df_inputs.dhi == 0)
+        if ghi is not None:
+            dark &= np.asarray(ghi) == 0
+        df_inputs.loc[dark, ['luminance_isotropic', 'luminance_circumsolar',
+                             'poa_horizon', 'poa_circumsolar']] = 0.
 
         luminance_isotropic = df_inputs.luminance_isotropic.values
         luminance_circumsolar = df_inputs.luminance_circumsolar.values
