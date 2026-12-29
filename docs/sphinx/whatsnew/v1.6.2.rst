@@ -6,8 +6,11 @@ v1.6.2 (??)
 
 Maintenance
 -----------
+* Avoid a division warning when a PV row surface has zero length at some
+  timesteps. (:issue:`42`)
 
 
 Contributors
 ------------
+* Praniil Nagaraj (:ghuser:`PMN123`)
 
