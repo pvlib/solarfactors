@@ -146,12 +146,24 @@ class OrderedPVArray(BasePVArray):
             Surface tilt angles, from 0 to 180 [deg]
         surface_azimuth : array-like or float
             Surface azimuth angles [deg]
+
+        Raises
+        ------
+        ValueError
+            If a tilted PV row extends below ground at any time step.
         """
 
-        self.n_states = len(solar_zenith)
         # Calculate rotation angles
         rotation_vec = _get_rotation_from_tilt_azimuth(
             surface_azimuth, self.axis_azimuth, surface_tilt)
+        # Either end of a row can be the lower one as the rotation changes.
+        lower_edge = self.height - 0.5 * self.width * np.abs(
+            np.sin(np.deg2rad(rotation_vec)))
+        if np.any(lower_edge < -DISTANCE_TOLERANCE):
+            raise ValueError("PV row extends below ground. Check pvrow_height, "
+                             "pvrow_width, and surface_tilt.")
+
+        self.n_states = len(solar_zenith)
         # Save rotation vector
         self.rotation_vec = rotation_vec
 

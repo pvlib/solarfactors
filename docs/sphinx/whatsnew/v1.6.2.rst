@@ -4,10 +4,15 @@ v1.6.2 (??)
 ===========
 
 
+Bug fixes
+---------
+* Reject PV row geometries where a tilted module extends below ground,
+  which could produce negative irradiance. (:issue:`9`)
+
 Maintenance
 -----------
 
 
 Contributors
 ------------
-
+* :ghuser:`wujianyu-type`

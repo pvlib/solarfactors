@@ -1,6 +1,7 @@
 import os
 import numpy as np
 import pandas as pd
+import pytest
 from pvfactors.geometry.pvarray import OrderedPVArray
 from pvfactors.config import MAX_X_GROUND, MIN_X_GROUND, DISTANCE_TOLERANCE
 from pvfactors.geometry.pvground import TsGround
@@ -39,6 +40,25 @@ def test_ordered_pvarray_from_dict(params):
     pvarray = OrderedPVArray.fit_from_dict_of_scalars(params)
     assert pvarray.ts_pvrows[0].front.n_vector[0] < 0
     assert pvarray.n_ts_surfaces == 40
+
+
+@pytest.mark.parametrize("azimuth", [90., 270.])
+def test_ordered_pvarray_below_ground(params, azimuth):
+    """Reject the full time series if a row goes underground at one tilt."""
+    params.update(pvrow_height=1., pvrow_width=3.)
+    array = OrderedPVArray.init_from_dict(params)
+
+    with pytest.raises(ValueError, match="below ground"):
+        array.fit(np.array([30., 30.]), np.array([90., 90.]),
+                  np.array([20., 60.]), np.array([azimuth, azimuth]))
+
+
+def test_ordered_pvarray_touches_ground(params):
+    """A lower edge at ground level is valid."""
+    params.update(pvrow_height=1., pvrow_width=4., surface_tilt=30.)
+    array = OrderedPVArray.fit_from_dict_of_scalars(params)
+    coords = array.ts_pvrows[0].full_pvrow_coords
+    np.testing.assert_allclose(coords.lowest_point.y, 0., atol=DISTANCE_TOLERANCE)
 
 
 def test_plot_ordered_pvarray():
