@@ -32,6 +32,20 @@ def test_vfcalculator_vectorized(params):
                                   vf_left_cut_from_vectorized)
 
 
+def test_zero_length_shaded_surface(params):
+    pvarray = OrderedPVArray.init_from_dict(params)
+    pvarray.fit(np.array([25., 85.]), np.array([270., 270.]),
+                np.array([50., 50.]), np.array([90., 90.]))
+
+    # The back of the second row is shaded only at the second timestep.
+    front = pvarray.ts_pvrows[0].front.all_ts_surfaces[0]
+    shaded = pvarray.ts_pvrows[1].back.all_ts_surfaces[1]
+    with np.errstate(divide='raise', invalid='raise'):
+        vf_matrix = VFCalculator().build_ts_vf_matrix(pvarray)
+    np.testing.assert_allclose(vf_matrix[shaded.index, front.index],
+                               [0., 0.10763922])
+
+
 def test_vfcalculator_aoi_methods(params):
     """Check that calculation of vf_aoi_matrix makes sense when using
     faoi function is passed:

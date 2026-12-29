@@ -217,9 +217,10 @@ class VFTsMethods(object):
                     vf_i_to_j = self._vf_surface_to_surface(
                         surf_i.coords, surf_j.coords, length_i)
                     vf_i_to_j = np.where(tilted_to_left, 0., vf_i_to_j)
-                    vf_j_to_i = np.where(
-                        surf_j.length > DISTANCE_TOLERANCE,
-                        vf_i_to_j * length_i / length_j, 0.)
+                    vf_j_to_i = np.divide(
+                        vf_i_to_j * length_i, length_j,
+                        where=length_j > DISTANCE_TOLERANCE,
+                        out=np.zeros_like(length_j))
                     vf_matrix[i, j, :] = vf_i_to_j
                     vf_matrix[j, i, :] = vf_j_to_i
             # back side
