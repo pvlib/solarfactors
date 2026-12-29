@@ -3,6 +3,10 @@
 v1.6.2 (??)
 ===========
 
+Bug fixes
+---------
+* Fixed infinite recursion in ``perez_diffuse_luminance`` when sunlight is
+  parallel to the panel surface. (:issue:`6`)
 
 Maintenance
 -----------
@@ -10,4 +14,5 @@ Maintenance
 
 Contributors
 ------------
+* :ghuser:`SHOOP111`
 

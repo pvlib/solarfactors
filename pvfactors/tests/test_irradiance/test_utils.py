@@ -25,6 +25,23 @@ def test_perez_diffuse_luminance(df_perez_luminance):
                                atol=0, rtol=tol)
 
 
+def test_perez_diffuse_luminance_grazing_incidence():
+    # At the first orientation both front and rear projections can round
+    # to -3.64e-17. Compare with the same sky seen from each side head-on.
+    tilt, azimuth = 86.43564127244697, 312.7
+    zenith, sun = 78.53023197697105, 221.9758276910072
+    timestamps = ['2020-01-02 15:00:0{}+00:00'.format(i) for i in range(4)]
+    result = perez_diffuse_luminance(
+        timestamps, [tilt, zenith, 180 - zenith, 180 - tilt],
+        [azimuth, sun, sun - 180, azimuth - 180], [zenith] * 4, [sun] * 4,
+        [100] * 4, [50] * 4)
+
+    luminance = result.luminance_circumsolar.values
+    assert luminance[1] > 0
+    np.testing.assert_allclose(luminance, luminance[1])
+    np.testing.assert_allclose(result.poa_circumsolar.iloc[[0, 3]], 0, atol=1e-10)
+
+
 def test_calculate_circumsolar_shading():
     """
     Test that the disk shading function stays consistent

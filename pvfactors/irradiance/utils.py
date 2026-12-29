@@ -60,29 +60,41 @@ def perez_diffuse_luminance(timestamps, surface_tilt, surface_azimuth,
          'dni': dni, 'dhi': dhi},
         index=pd.DatetimeIndex(timestamps))
 
-    dni_et = irradiance.get_extra_radiation(df_inputs.index.dayofyear)
-    am = atmosphere.get_relative_airmass(df_inputs.solar_zenith)
-
-    # Need to treat the case when the sun is hitting the back surface of pvrow
     aoi_proj = irradiance.aoi_projection(
         df_inputs.surface_tilt, df_inputs.surface_azimuth,
         df_inputs.solar_zenith, df_inputs.solar_azimuth)
-    sun_hitting_back_surface = ((aoi_proj < 0) &
-                                (df_inputs.solar_zenith <= 90))
-    df_inputs_back_surface = df_inputs.loc[sun_hitting_back_surface].copy()
-    # Reverse the surface normal to switch to back-surface circumsolar calc
-    df_inputs_back_surface.loc[:, 'surface_azimuth'] = (
-        df_inputs_back_surface.loc[:, 'surface_azimuth'] - 180.)
-    df_inputs_back_surface.loc[:, 'surface_azimuth'] = np.mod(
-        df_inputs_back_surface.loc[:, 'surface_azimuth'], 360.
-    )
-    df_inputs_back_surface.loc[:, 'surface_tilt'] = (
-        180. - df_inputs_back_surface.surface_tilt)
+    result = _perez_on_surface(df_inputs, aoi_proj)
 
-    if df_inputs_back_surface.shape[0] > 0:
-        # Use recursion to calculate circumsolar luminance for back surface
-        df_inputs_back_surface = perez_diffuse_luminance(
-            *breakup_df_inputs(df_inputs_back_surface))
+    # Reverse the normal once for the rows where the front is not lit.
+    use_back = (aoi_proj <= 0) & (df_inputs.solar_zenith <= 90)
+    if use_back.any():
+        back = df_inputs.loc[use_back].copy()
+        back['surface_azimuth'] = (back.surface_azimuth - 180.) % 360.
+        back['surface_tilt'] = 180. - back.surface_tilt
+        back_proj = irradiance.aoi_projection(
+            back.surface_tilt, back.surface_azimuth,
+            back.solar_zenith, back.solar_azimuth)
+
+        # At grazing incidence both projections can round to zero or below.
+        # Perez circumsolar luminance (DHI * F1) is independent of orientation.
+        # Evaluate it on a sun-facing plane to avoid dividing by a zero view
+        # factor. Keep the actual front-side irradiance and view factors.
+        grazing = back_proj <= 0
+        if grazing.any():
+            back['surface_tilt'] = back.surface_tilt.mask(grazing, back.solar_zenith)
+            back['surface_azimuth'] = back.surface_azimuth.mask(grazing, back.solar_azimuth)
+            back_proj = np.where(grazing, 1., back_proj)
+
+        rear = _perez_on_surface(back, back_proj)
+        result.loc[use_back, 'luminance_circumsolar'] = rear.luminance_circumsolar
+
+    return result
+
+
+def _perez_on_surface(df_inputs, aoi_proj):
+    """Calculate the Perez components for a single surface orientation."""
+    dni_et = irradiance.get_extra_radiation(df_inputs.index.dayofyear)
+    am = atmosphere.get_relative_airmass(df_inputs.solar_zenith)
 
     # Calculate Perez diffuse components
     components = irradiance.perez(df_inputs.surface_tilt,
@@ -101,11 +113,7 @@ def perez_diffuse_luminance(timestamps, surface_tilt, surface_azimuth,
                                             'sky_diffuse': 'poa_sky_diffuse'})
 
     # Calculate Perez view factors:
-    a = irradiance.aoi_projection(
-        df_inputs.surface_tilt,
-        df_inputs.surface_azimuth, df_inputs.solar_zenith,
-        df_inputs.solar_azimuth)
-    a = np.maximum(a, 0)
+    a = np.maximum(aoi_proj, 0)
     b = cosd(df_inputs.solar_zenith)
     b = np.maximum(b, cosd(85))
 
@@ -133,11 +141,6 @@ def perez_diffuse_luminance(timestamps, surface_tilt, surface_azimuth,
     df_inputs = pd.concat([df_inputs, components, vf_perez, luminance],
                           axis=1, join='outer')
     df_inputs = df_inputs.rename(columns={'poa_sky_diffuse': 'poa_total_diffuse'})
-
-    # Adjust the circumsolar luminance when it hits the back surface
-    if df_inputs_back_surface.shape[0] > 0:
-        df_inputs.loc[sun_hitting_back_surface, 'luminance_circumsolar'] = (
-            df_inputs_back_surface.loc[:, 'luminance_circumsolar'])
 
     return df_inputs
 
